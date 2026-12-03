@@ -771,7 +771,13 @@ impl TranscriptionManager {
 
             let url = &settings.remote_transcription_url;
             match state {
-                RemoteServerState::Online => debug!("Transcription server is responsive"),
+                RemoteServerState::Online => {
+                    debug!("Transcription server is responsive");
+                    // A fallback model can outlive its need, e.g. when the
+                    // dictation that loaded it was cancelled: free it now
+                    // rather than only after the next server transcription.
+                    manager.release_fallback_model();
+                }
                 _ if !can_fall_back => info!("Transcription server at {} is {:?}", url, state),
                 RemoteServerState::Busy => {
                     info!(
@@ -791,6 +797,19 @@ impl TranscriptionManager {
                 }
             }
         });
+    }
+
+    /// The server answers again: free the local model a fallback loaded,
+    /// unless it is still loading for a concurrent request or a file job
+    /// holds it. With an external server nothing else keeps it loaded.
+    fn release_fallback_model(&self) {
+        if !self.is_model_loaded() || self.job_active() || *self.is_loading.lock().unwrap() {
+            return;
+        }
+        info!("Transcription server is back; unloading local fallback model");
+        if let Err(e) = self.unload_model() {
+            warn!("Failed to unload local fallback model: {}", e);
+        }
     }
 
     fn set_remote_server_state(&self, state: RemoteServerState) {
@@ -1218,14 +1237,7 @@ impl TranscriptionManager {
                 Ok(text) => {
                     self.set_remote_server_state(RemoteServerState::Online);
                     *self.remote_busy_until.lock().unwrap() = None;
-                    // The server is back: free the model the fallback loaded,
-                    // unless it is still loading for a concurrent request.
-                    if self.is_model_loaded() && !*self.is_loading.lock().unwrap() {
-                        info!("Transcription server is back; unloading local fallback model");
-                        if let Err(e) = self.unload_model() {
-                            warn!("Failed to unload local fallback model: {}", e);
-                        }
-                    }
+                    self.release_fallback_model();
                     return Ok(Transcription {
                         text,
                         language: None,
