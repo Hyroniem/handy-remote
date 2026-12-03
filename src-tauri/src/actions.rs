@@ -600,7 +600,14 @@ impl ShortcutAction for TranscribeAction {
             streaming: model_supports_streaming,
             long_form: false,
         };
-        if live_decode(expected_model, settings.long_form_chunking) != LiveDecode::None {
+        // No live decode at all with an external server, long-form chunking
+        // included: the recording would wait for the local decode to finish
+        // before going to the server, which then replaces its result. A local
+        // model left loaded by an earlier fallback would otherwise turn every
+        // dictation into a slow local one.
+        if !settings.remote_transcription_enabled
+            && live_decode(expected_model, settings.long_form_chunking) != LiveDecode::None
+        {
             tm.start_stream();
         }
         let plan_elapsed = plan_started.elapsed();
