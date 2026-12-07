@@ -66,7 +66,7 @@ symphonia-adapter-libopus = "0.2.9"
 # Resamples a decoded file to 16 kHz; the version handy-recorder already uses.
 rubato = "5"
 handy-recorder = "0.1.2"
-reqwest = { version = "0.12", features = ["json", "multipart", "stream", "gzip", "brotli", "deflate"] }
+reqwest = { version = "0.12", features = ["json", "stream", "gzip", "brotli", "deflate"] }
 futures-util = "0.3"
 rustfft = "6.4.0"
 strsim = "0.11.0"
@@ -220,3 +220,12 @@ lto = true
 codegen-units = 1
 strip = true
 panic = "unwind"
+
+# Fork addition: the external transcription server upload needs reqwest's
+# multipart feature. It is enabled here, at the end of the file, away from the
+# dependency tables that upstream edits every release, so merging upstream
+# doesn't conflict on the reqwest line. cfg(all()) is always true, and Cargo
+# merges this entry's features into the reqwest dependency above. Keep its
+# version in step with that one.
+[target.'cfg(all())'.dependencies]
+reqwest = { version = "0.12", features = ["multipart"] }
